@@ -664,22 +664,44 @@ fun NovaApp() {
         }
         draft = ""
         messages.add(ChatMessage("user", text))
+        val localAssistantIndex = if (selectedLocalMode) {
+            messages.add(ChatMessage("assistant", "جاري تجهيز الرد…"))
+            messages.lastIndex
+        } else {
+            -1
+        }
         saveAll()
         busy = true
-        banner = if (selectedLocalMode) "NOVA يولّد الرد على الجهاز دون اتصال بالخادم…" else "NOVA ينفّذ المهمة عبر الخادم…"
+        banner = if (selectedLocalMode) "NOVA يولّد الرد محليًا؛ سيظهر تدريجيًا…" else "NOVA ينفّذ المهمة عبر الخادم…"
         executor.execute {
+            val mainHandler = android.os.Handler(context.mainLooper)
             try {
                 if (selectedLocalMode) {
-                    val answer = localProvider.generate(text)
-                    android.os.Handler(context.mainLooper).post {
-                        messages.add(ChatMessage("assistant", answer.ifBlank { "لم يُنتج النموذج نصًا. جرّب صياغة أخرى أو خفّض طول الطلب." }))
-                        banner = "اكتمل الرد محليًا على الجهاز"
+                    val answer = localProvider.generate(text, onChunk = { chunk ->
+                        mainHandler.post {
+                            if (localAssistantIndex in messages.indices) {
+                                val current = messages[localAssistantIndex]
+                                val currentText = if (current.text == "جاري تجهيز الرد…") "" else current.text
+                                messages[localAssistantIndex] = current.copy(text = currentText + chunk)
+                            }
+                        }
+                    })
+                    mainHandler.post {
+                        if (localAssistantIndex in messages.indices) {
+                            val current = messages[localAssistantIndex]
+                            if (current.text.isBlank() || current.text == "جاري تجهيز الرد…") {
+                                messages[localAssistantIndex] = current.copy(
+                                    text = answer.ifBlank { "لم يُنتج النموذج نصًا. جرّب سؤالًا أقصر." }
+                                )
+                            }
+                        }
+                        banner = "اكتمل الرد المحلي على الجهاز"
                         busy = false
                         saveAll()
                     }
                 } else {
                     val result = api.send(backendUrl, apiToken, conversationId, projectId, text)
-                    android.os.Handler(context.mainLooper).post {
+                    mainHandler.post {
                         messages.add(ChatMessage("assistant", result.answer, result.previewUrl))
                         previewUrl = result.previewUrl ?: previewUrl
                         pendingDeviceAction = result.pendingAction
@@ -692,9 +714,15 @@ fun NovaApp() {
                     }
                 }
             } catch (error: Exception) {
-                android.os.Handler(context.mainLooper).post {
+                mainHandler.post {
                     val prefix = if (selectedLocalMode) "تعذر تشغيل النموذج المحلي" else "تعذر تنفيذ الطلب"
-                    messages.add(ChatMessage("assistant", "$prefix: ${error.message ?: "خطأ غير معروف"}"))
+                    if (selectedLocalMode && localAssistantIndex in messages.indices) {
+                        messages[localAssistantIndex] = messages[localAssistantIndex].copy(
+                            text = "$prefix: ${error.message ?: "خطأ غير معروف"}"
+                        )
+                    } else {
+                        messages.add(ChatMessage("assistant", "$prefix: ${error.message ?: "خطأ غير معروف"}"))
+                    }
                     banner = prefix
                     busy = false
                     saveAll()
@@ -934,8 +962,21 @@ fun NovaApp() {
                         shape = RoundedCornerShape(17.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { sendMessage() }, enabled = !busy && draft.isNotBlank(), shape = RoundedCornerShape(15.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 15.dp, vertical = 17.dp)) {
-                        Text("إرسال", fontWeight = FontWeight.Bold)
+                    if (busy && localMode) {
+                        OutlinedButton(
+                            onClick = {
+                                localProvider.cancel()
+                                banner = "جارٍ إيقاف التوليد المحلي…"
+                            },
+                            shape = RoundedCornerShape(15.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 17.dp)
+                        ) {
+                            Text("إيقاف", fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Button(onClick = { sendMessage() }, enabled = !busy && draft.isNotBlank(), shape = RoundedCornerShape(15.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 15.dp, vertical = 17.dp)) {
+                            Text("إرسال", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
