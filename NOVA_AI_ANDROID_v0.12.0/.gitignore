@@ -1,0 +1,16 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.env
+**/.env
+!backend/.env.example
+backend/nova_data/
+__pycache__/
+*.py[cod]
+*.apk
+*.aab
+*.jks
+*.keystore
+.DS_Store
