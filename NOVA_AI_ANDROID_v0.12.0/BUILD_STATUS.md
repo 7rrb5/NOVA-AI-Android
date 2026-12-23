@@ -7,7 +7,7 @@
 - معاينة HTML محلية مع تعطيل JavaScript وملفات الجهاز والتحميل الشبكي.
 - تم رفع `versionCode` إلى 12 و`versionName` إلى `0.12.0`.
 
-ملاحظة: هذه الإضافات لم تُترجم بعد عبر Android Gradle Plugin في بيئة التجهيز؛ يلزم نجاح GitHub Actions أو بناء Android Studio قبل اعتبارها متحققة على جهاز فعلي.
+تم تجميع هذه الإضافات بنجاح ضمن APK Debug عبر GitHub Actions في 23 ديسمبر 2026. نجاح التجميع يثبت أن تطبيق Android قد تم ترجمته وتجميعه؛ لكنه لا يغني عن اختبار APK على أجهزة فعلية.
 
 ## الإضافة الرئيسية السابقة: مقارنة نسخ الملفات
 
@@ -62,16 +62,25 @@ PYTHONPATH=. python -m unittest discover -s tests -v
 - اختصار الاستجابة الكبيرة ضمن السقف المحدد.
 - رفض الملفات التي تتجاوز 12,000 سطر.
 
-## فحوصات Android
-- `versionCode=11` و`versionName=0.11.0`.
-- إضافة نماذج API لديف المقارنة، وربطها بنافذة مقارنة في Jetpack Compose.
-- تم تمرير ملفات Kotlin على `kotlinc` كفحص صياغة أولي دون ظهور أخطاء parser مثل `expecting` أو `unexpected tokens`.
-- ظهر `kotlinc` بخروج غير صفري بسبب عدم توفر مكتبات Android وAndroidX وCompose وواجهات النظام في بيئة الفحص؛ لذلك هذا ليس نجاحًا في Kotlin compile ولا يحل محل Android Gradle Plugin.
-- ملفات XML صالحة.
-- لم يتوفر Android SDK/Gradle Android classpath في بيئة التنفيذ الحالية؛ لم يتم تشغيل `assembleDebug` أو lint، ولم يتم اختبار APK على هاتف فعلي.
+## فحوصات Android والبناء الفعلي
+
+- `versionCode=12` و`versionName=0.12.0`.
+- `compileSdk=36` و`targetSdk=36` و`minSdk=26`.
+- إعداد البناء الناجح: JDK 17 وGradle 9.4.1 وAndroid SDK Platform 36 وBuild Tools 36.0.0.
+- تم استخدام Compose BOM 2026.03.00 وCore KTX 1.17.0 لتوافق مكتبات AndroidX مع منصة البناء المتاحة.
+- نجحت مهمة GitHub Actions المسماة `Build NOVA AI Android APK` في 23 ديسمبر 2026.
+- نجح `gradle assembleDebug`، وتم إنشاء `app/build/outputs/apk/debug/app-debug.apk` ورفع Artifact باسم `nova-ai-debug-apk`.
+- تم تنزيل Artifact وفحص ZIP وAPK بنجاح؛ ملف APK يحتوي AndroidManifest وملفات DEX.
+- حجم APK الناتج: 12,061,754 بايت.
+- SHA-256 لملف APK: `14d0036acacb1dc5b7592afeacca41c30273b15a510faa91bfb83b7df5b6772a`.
+
+### ما لم يتم اختباره
+- لم يتم تثبيت APK وتشغيله على جهاز Android فعلي بعد.
+- هذا إصدار Debug غير موقّع كتطبيق Release للنشر العام.
+- لم يُختبر اتصال نموذج لغوي حي؛ يتطلب إعداد مزود النموذج ومفاتيحه على خادم NOVA.
 
 ## حدود الإصدار
 - المقارنة للملفات النصية المدعومة في سجل النسخ فقط.
 - المقارنة على مستوى الأسطر؛ لا تكشف كل فروقات الترميز أو البايتات الثنائية.
 - النسخ المحفوظة تبقى مشفرة على الخادم، بينما تعرض واجهة المقارنة أسطر الاختلاف للمستخدم بعد المصادقة.
-- هذه حزمة مصدر وليست APK جاهزًا للتثبيت.
+- يتوفر APK Debug مبني بنجاح للتثبيت التجريبي، مع بقاء اختبار الجهاز الفعلي وتوقيع Release للنشر ضمن الأعمال اللاحقة.
