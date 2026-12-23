@@ -27,7 +27,7 @@ jobs:
           test -d NOVA_AI_ANDROID_v0.12.0/app
           test -d NOVA_AI_ANDROID_v0.12.0/backend
           # API 37 is not available in the runner SDK repository; compile against published API 36.
-          sed -i "s/compileSdk = 37/compileSdk = 36/" NOVA_AI_ANDROID_v0.12.0/app/build.gradle.kts
+          sed -i -e "s/compileSdk = 37/compileSdk = 36/" -e "s/compose-bom:2026.12.00/compose-bom:2026.03.00/" -e "s/core-ktx:1.20.0/core-ktx:1.17.0/" NOVA_AI_ANDROID_v0.12.0/app/build.gradle.kts
 
       - name: Commit extracted source tree
         shell: bash
