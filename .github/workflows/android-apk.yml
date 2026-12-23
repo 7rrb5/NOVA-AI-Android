@@ -26,6 +26,8 @@ jobs:
           unzip -oq NOVA_AI_ANDROID_v0.12.0.zip -d .
           test -d NOVA_AI_ANDROID_v0.12.0/app
           test -d NOVA_AI_ANDROID_v0.12.0/backend
+          # API 37 is not available in the runner SDK repository; compile against published API 36.
+          sed -i "s/compileSdk = 37/compileSdk = 36/" NOVA_AI_ANDROID_v0.12.0/app/build.gradle.kts
 
       - name: Commit extracted source tree
         shell: bash
@@ -72,7 +74,7 @@ jobs:
       - name: Install Android SDK components
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build debug APK
         run: gradle -p NOVA_AI_ANDROID_v0.12.0 assembleDebug
