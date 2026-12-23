@@ -1,0 +1,52 @@
+name: NOVA Model phone foundation CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - novamodel-phone-foundation
+    paths:
+      - "NOVA_AI_ANDROID_v0.12.0/app/**"
+      - ".github/workflows/novamodel-phone-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout foundation branch
+        uses: actions/checkout@v4
+        with:
+          ref: novamodel-phone-foundation
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.4.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build debug APK
+        run: gradle -p NOVA_AI_ANDROID_v0.12.0 assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-model-phone-foundation-debug
+          path: NOVA_AI_ANDROID_v0.12.0/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
