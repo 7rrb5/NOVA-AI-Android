@@ -35,7 +35,9 @@ jobs:
           git add NOVA_AI_ANDROID_v0.12.0
           if ! git diff --cached --quiet; then
             git commit -m "Add NOVA AI Android v0.12.0 source tree"
-            git push
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           fi
 
       - name: Set up Python
