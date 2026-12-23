@@ -10,38 +10,29 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Stores GGUF files in app-private storage and verifies SHA-256 before publishing.
- * A failed or cancelled transfer never replaces an already verified model.
+ * Stores GGUF files in app-private storage and verifies their SHA-256 before publishing.
+ * A failed or cancelled transfer never replaces an existing model.
  */
 class LocalModelStore(context: Context) {
     private val modelDirectory = File(context.filesDir, "models").apply {
         if (!exists() && !mkdirs()) error("تعذر إنشاء مجلد النماذج.")
     }
 
-    data class ModelFile(
-        val file: File,
-        val sha256: String,
-        val sizeBytes: Long
-    )
+    data class ModelFile(val file: File, val sha256: String, val sizeBytes: Long)
+    data class DownloadProgress(val downloadedBytes: Long, val totalBytes: Long?)
 
-    data class DownloadProgress(
-        val downloadedBytes: Long,
-        val totalBytes: Long?
-    )
-
-    fun listVerifiedModels(): List<ModelFile> = modelDirectory.listFiles()
+    /** Lists local GGUF files and calculates their current hashes; it does not assert publisher trust. */
+    fun listModels(): List<ModelFile> = modelDirectory.listFiles()
         ?.filter { it.isFile && it.extension.equals("gguf", ignoreCase = true) }
         ?.mapNotNull { file ->
-            runCatching {
-                ModelFile(file, sha256(file), file.length())
-            }.getOrNull()
+            runCatching { ModelFile(file, sha256(file), file.length()) }.getOrNull()
         }
         ?.sortedBy { it.file.name.lowercase(Locale.ROOT) }
         ?: emptyList()
 
     /**
      * Downloads only HTTPS URLs. expectedSha256 is mandatory and must be 64 hex chars.
-     * The caller should run this method on Dispatchers.IO or another worker thread.
+     * Run this method on Dispatchers.IO or another worker thread.
      */
     fun download(
         sourceUrl: String,
@@ -61,12 +52,14 @@ class LocalModelStore(context: Context) {
 
         val destination = File(modelDirectory, fileName).canonicalFile
         require(destination.parentFile == modelDirectory.canonicalFile) { "مسار النموذج غير مسموح." }
+        require(!destination.exists()) { "يوجد نموذج بهذا الاسم؛ احذفه أو اختر اسمًا آخر قبل التنزيل." }
         val partial = File(modelDirectory, "$fileName.part")
         var connection: HttpURLConnection? = null
 
         try {
             var currentUrl = URL(sourceUrl)
-            repeat(6) {
+            var connected = false
+            for (redirect in 0..5) {
                 if (!currentUrl.protocol.equals("https", ignoreCase = true)) {
                     throw IllegalArgumentException("تم رفض تحويل إلى اتصال غير آمن.")
                 }
@@ -82,8 +75,9 @@ class LocalModelStore(context: Context) {
                     val location = connection!!.getHeaderField("Location")
                         ?: error("رابط التحويل غير صالح.")
                     connection!!.disconnect()
+                    connection = null
                     currentUrl = URL(currentUrl, location)
-                    return@repeat
+                    continue
                 }
                 if (response !in 200..299) error("فشل تنزيل النموذج: HTTP $response")
                 val total = connection!!.contentLengthLong.takeIf { it > 0L }
@@ -107,18 +101,23 @@ class LocalModelStore(context: Context) {
                         output.fd.sync()
                     }
                 }
-                if (partial.length() == 0L) error("ملف النموذج فارغ.")
-                val actual = sha256(partial)
-                if (!actual.equals(expected, ignoreCase = true)) {
-                    error("فشل التحقق من SHA-256؛ لم يتم تثبيت النموذج.")
-                }
-                if (destination.exists() && !destination.delete()) {
-                    error("تعذر استبدال ملف النموذج السابق.")
-                }
-                if (!partial.renameTo(destination)) error("تعذر اعتماد ملف النموذج بعد التحقق.")
-                return ModelFile(destination, actual, destination.length())
+                connected = true
+                break
             }
-            error("تعذر إكمال تحويلات رابط التنزيل.")
+            if (!connected) error("تعذر إكمال تحويلات رابط التنزيل.")
+            if (partial.length() < 4L) error("ملف النموذج أقصر من ترويسة GGUF.")
+            partial.inputStream().use { input ->
+                val magic = ByteArray(4)
+                if (input.read(magic) != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
+                    error("الملف الذي تم تنزيله ليس ملف GGUF صالحًا.")
+                }
+            }
+            val actual = sha256(partial)
+            if (!actual.equals(expected, ignoreCase = true)) {
+                error("فشل التحقق من SHA-256؛ لم يتم تثبيت النموذج.")
+            }
+            if (!partial.renameTo(destination)) error("تعذر اعتماد ملف النموذج بعد التحقق.")
+            return ModelFile(destination, actual, destination.length())
         } catch (error: Exception) {
             partial.delete()
             throw error
