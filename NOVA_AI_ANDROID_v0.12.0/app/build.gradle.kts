@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.nova.ai"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.nova.ai"
