@@ -105,8 +105,9 @@ uvicorn nova.main:app --host 0.0.0.0 --port 8000
 5. بعد النجاح نزّل artifact باسم `nova-ai-debug-apk` واستخرج `app-debug.apk`.
 
 ### عبر Android Studio
-- افتح جذر المشروع.
-- استخدم JDK 17 وAndroid SDK Platform 37 وBuild Tools 36.0.0.
+- افتح المجلد `NOVA_AI_ANDROID_v0.12.0/`.
+- استخدم JDK 17 وGradle 9.4.1 وAndroid SDK Platform 36 وBuild Tools 36.0.0.
+- يستخدم المشروع Compose BOM 2026.03.00 وCore KTX 1.17.0 للتوافق مع API 36.
 - شغّل `Build > Build Bundle(s) / APK(s) > Build APK(s)`.
 - ملف Gradle Wrapper JAR غير مضمّن؛ استخدم Gradle مثبتًا أو Android Studio، ولا تعتمد على `./gradlew` قبل إضافة ملف wrapper الرسمي.
 
@@ -118,9 +119,9 @@ python -m compileall -q nova tests
 PYTHONPATH=. python -m unittest discover -s tests -v
 ```
 
-النتيجة المسجلة لهذه النسخة: **72 اختبارًا ناجحًا من 72**. تفرض الاختبارات إعدادات تخزين وتشفير ورمز وصول مؤقتة خاصة بها، حتى لا ترث بيانات التطبيق أو أسراره من بيئة المطور أو CI.
+النتيجة: **72 اختبارًا ناجحًا من 72**. تفرض الاختبارات إعدادات تخزين وتشفير ورمز وصول مؤقتة خاصة بها، حتى لا ترث بيانات التطبيق أو أسراره من بيئة المطور أو CI.
 
-تم إجراء فحص صياغة أولي لملفات Kotlin، ولم تظهر أخطاء parser؛ لكن الترجمة الكاملة غير متاحة في بيئة التجهيز لعدم توفر Android SDK ومكتبات AndroidX/Compose. لم يتم تشغيل `assembleDebug` أو اختبار APK على هاتف فعلي. لذلك هذه حزمة مصدر وليست تطبيقًا مثبتًا جاهزًا.
+نجح GitHub Actions في تشغيل `gradle assembleDebug` على JDK 17 وGradle 9.4.1 وAndroid SDK Platform 36. تم رفع Artifact باسم `nova-ai-debug-apk` من تشغيل 23 ديسمبر 2026. يتوفر APK Debug الناتج للتثبيت التجريبي؛ لم يتم تثبيته أو اختباره على جهاز Android فعلي بعد، وليس إصدار Release موقّعًا للنشر.
 
 ## الحدود الحالية
 - يعتمد NOVA على النموذج اللغوي الذي تربطه به؛ تخزين المحادثات والذكريات لا يعني تدريب أوزان النموذج تلقائيًا ولا يثبت مساواته لـ Claude.
