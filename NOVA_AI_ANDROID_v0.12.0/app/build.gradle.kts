@@ -13,11 +13,11 @@ android {
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared") }
         }
-        applicationId = "com.nova.ai"
+        applicationId = "com.nova.ai.optimized"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.12.0"
+        versionCode = 13
+        versionName = "0.12.1"
     }
 
     buildFeatures {
