@@ -23,7 +23,7 @@ jobs:
         run: |
           test -f NOVA_AI_ANDROID_v0.12.0.zip
           unzip -tq NOVA_AI_ANDROID_v0.12.0.zip
-          unzip -q NOVA_AI_ANDROID_v0.12.0.zip -d .
+          unzip -oq NOVA_AI_ANDROID_v0.12.0.zip -d .
           test -d NOVA_AI_ANDROID_v0.12.0/app
           test -d NOVA_AI_ANDROID_v0.12.0/backend
 
