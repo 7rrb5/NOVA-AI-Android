@@ -81,6 +81,9 @@ import com.nova.ai.core.ProjectEntry
 import com.nova.ai.core.ProjectFileVersion
 import com.nova.ai.core.ProjectFileDiff
 import com.nova.ai.core.SecureVault
+import com.nova.ai.model.LocalModelStore
+import com.nova.ai.model.NativeLlamaCppProvider
+import com.nova.ai.model.ModelLoadResult
 import com.nova.ai.service.FloatingRobotService
 import com.nova.ai.service.ScreenCaptureService
 import org.json.JSONArray
@@ -88,6 +91,7 @@ import org.json.JSONObject
 import java.util.UUID
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -107,6 +111,14 @@ fun NovaApp() {
     val context = LocalContext.current
     val vault = remember { SecureVault(context) }
     val api = remember { NovaApi() }
+    val modelStore = remember { LocalModelStore(context) }
+    val localProvider = remember { NativeLlamaCppProvider() }
+    val localModels = remember { mutableStateListOf<LocalModelStore.ModelFile>() }
+    var showModelManager by remember { mutableStateOf(false) }
+    var localMode by remember { mutableStateOf(false) }
+    var localModelBusy by remember { mutableStateOf(false) }
+    var localModelStatus by remember { mutableStateOf("") }
+    var localModelPath by remember { mutableStateOf("") }
     val settings = remember { JSONObject(vault.get("settings") ?: "{}") }
     var backendUrl by remember { mutableStateOf(settings.optString("backend_url")) }
     var apiToken by remember { mutableStateOf(settings.optString("token")) }
@@ -143,6 +155,12 @@ fun NovaApp() {
     val projectEntries = remember { mutableStateListOf<ProjectEntry>() }
     val fileVersions = remember { mutableStateListOf<ProjectFileVersion>() }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    LaunchedEffect(Unit) {
+        val available = withContext(Dispatchers.IO) { modelStore.listModels() }
+        localModels.clear()
+        localModels.addAll(available)
+    }
+
     fun saveAll() {
         projectConversationIds.put(projectId, conversationId)
         val state = JSONObject()
@@ -633,34 +651,51 @@ fun NovaApp() {
     fun sendMessage() {
         val text = draft.trim()
         if (text.isBlank() || busy) return
-        if (backendUrl.isBlank() || apiToken.isBlank()) {
+        val selectedLocalMode = localMode
+        if (selectedLocalMode && !localProvider.stats().loaded) {
+            showModelManager = true
+            banner = "حمّل نموذجًا محليًا أولًا."
+            return
+        }
+        if (!selectedLocalMode && (backendUrl.isBlank() || apiToken.isBlank())) {
             showSettings = true
-            banner = "أدخل رابط الخادم ورمز الوصول أولًا."
+            banner = "أدخل رابط الخادم ورمز الوصول أولًا، أو اختر وضع النموذج المحلي."
             return
         }
         draft = ""
         messages.add(ChatMessage("user", text))
         saveAll()
         busy = true
-        banner = "NOVA ينفّذ المهمة عبر الخادم…"
+        banner = if (selectedLocalMode) "NOVA يولّد الرد على الجهاز دون اتصال بالخادم…" else "NOVA ينفّذ المهمة عبر الخادم…"
         executor.execute {
             try {
-                val result = api.send(backendUrl, apiToken, conversationId, projectId, text)
-                android.os.Handler(context.mainLooper).post {
-                    messages.add(ChatMessage("assistant", result.answer, result.previewUrl))
-                    previewUrl = result.previewUrl ?: previewUrl
-                    pendingDeviceAction = result.pendingAction
-                    banner = if (result.pendingAction != null) "يوجد إجراء جهاز ينتظر موافقتك" else if (result.steps.isEmpty()) "اكتملت الاستجابة" else "اكتملت المهمة • ${result.steps.size} خطوة مسجلة"
-                    if (result.steps.isNotEmpty()) {
-                        messages.add(ChatMessage("steps", result.steps.joinToString("\n") { "• $it" }))
+                if (selectedLocalMode) {
+                    val answer = localProvider.generate(text)
+                    android.os.Handler(context.mainLooper).post {
+                        messages.add(ChatMessage("assistant", answer.ifBlank { "لم يُنتج النموذج نصًا. جرّب صياغة أخرى أو خفّض طول الطلب." }))
+                        banner = "اكتمل الرد محليًا على الجهاز"
+                        busy = false
+                        saveAll()
                     }
-                    busy = false
-                    saveAll()
+                } else {
+                    val result = api.send(backendUrl, apiToken, conversationId, projectId, text)
+                    android.os.Handler(context.mainLooper).post {
+                        messages.add(ChatMessage("assistant", result.answer, result.previewUrl))
+                        previewUrl = result.previewUrl ?: previewUrl
+                        pendingDeviceAction = result.pendingAction
+                        banner = if (result.pendingAction != null) "يوجد إجراء جهاز ينتظر موافقتك" else if (result.steps.isEmpty()) "اكتملت الاستجابة" else "اكتملت المهمة • ${result.steps.size} خطوة مسجلة"
+                        if (result.steps.isNotEmpty()) {
+                            messages.add(ChatMessage("steps", result.steps.joinToString("\n") { "• $it" }))
+                        }
+                        busy = false
+                        saveAll()
+                    }
                 }
             } catch (error: Exception) {
                 android.os.Handler(context.mainLooper).post {
-                    messages.add(ChatMessage("assistant", "تعذر تنفيذ الطلب: ${error.message ?: "خطأ اتصال غير معروف"}\n\nتأكد من تشغيل خادم NOVA، وصحة الرابط ورمز الوصول، ومن إعداد بيانات النموذج على الخادم."))
-                    banner = "تعذر الاتصال بالخادم"
+                    val prefix = if (selectedLocalMode) "تعذر تشغيل النموذج المحلي" else "تعذر تنفيذ الطلب"
+                    messages.add(ChatMessage("assistant", "$prefix: ${error.message ?: "خطأ غير معروف"}"))
+                    banner = prefix
                     busy = false
                     saveAll()
                 }
@@ -726,6 +761,31 @@ fun NovaApp() {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { localMode = false; banner = "وضع الخادم مفعّل؛ ستُرسل المحادثات إلى خادم NOVA." },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(13.dp)
+                    ) { Text(if (localMode) "استخدام الخادم" else "الخادم • نشط", fontSize = 11.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            if (localProvider.stats().loaded) {
+                                localMode = true
+                                banner = "وضع محلي مفعّل؛ لن تُرسل الرسائل إلى الخادم."
+                            } else {
+                                showModelManager = true
+                                localModelStatus = "اختر ملف GGUF ثم حمّله للمحرك المحلي."
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(13.dp)
+                    ) { Text(if (localMode) "محلي • نشط" else "تشغيل محلي", fontSize = 11.sp) }
+                }
+                OutlinedButton(
+                    onClick = { showModelManager = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp)
+                ) { Text("إدارة نماذج NOVA على الجهاز", fontSize = 11.sp) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -993,6 +1053,87 @@ fun NovaApp() {
                 },
                 confirmButton = { Button(onClick = { analyzeLatestScreen() }) { Text("أوافق وأحلّل") } },
                 dismissButton = { TextButton(onClick = { showScreenUploadConsent = false }) { Text("إلغاء") } }
+            )
+        }
+
+        if (showModelManager) {
+            LocalModelManagerDialog(
+                models = localModels.toList(),
+                status = localModelStatus,
+                busy = localModelBusy,
+                activePath = localModelPath,
+                onDownload = { url, fileName, sha ->
+                    localModelBusy = true
+                    localModelStatus = "جارٍ تنزيل النموذج والتحقق من بصمته…"
+                    executor.execute {
+                        try {
+                            modelStore.download(
+                                sourceUrl = url,
+                                fileName = fileName,
+                                expectedSha256 = sha,
+                                cancelled = AtomicBoolean(false),
+                                onProgress = { progress ->
+                                    android.os.Handler(context.mainLooper).post {
+                                        val total = progress.totalBytes?.let { " / ${it / (1024 * 1024)} MB" } ?: ""
+                                        localModelStatus = "تم تنزيل ${progress.downloadedBytes / (1024 * 1024)} MB$total"
+                                    }
+                                }
+                            )
+                            val refreshed = modelStore.listModels()
+                            android.os.Handler(context.mainLooper).post {
+                                localModels.clear()
+                                localModels.addAll(refreshed)
+                                localModelStatus = "اكتمل التنزيل والتحقق من GGUF وSHA-256."
+                                localModelBusy = false
+                            }
+                        } catch (error: Exception) {
+                            android.os.Handler(context.mainLooper).post {
+                                localModelStatus = "فشل التنزيل: ${error.message ?: "خطأ غير معروف"}"
+                                localModelBusy = false
+                            }
+                        }
+                    }
+                },
+                onLoad = { model ->
+                    localModelBusy = true
+                    localModelStatus = "جارٍ تحميل النموذج إلى الذاكرة؛ قد يستغرق ذلك بعض الوقت…"
+                    executor.execute {
+                        val result = localProvider.load(model.file.absolutePath)
+                        android.os.Handler(context.mainLooper).post {
+                            when (result) {
+                                is ModelLoadResult.Loaded -> {
+                                    localModelPath = model.file.absolutePath
+                                    localMode = true
+                                    localModelStatus = "تم تحميل ${result.modelName}؛ وضع المحادثة المحلي جاهز."
+                                    banner = "النموذج المحلي جاهز؛ لا حاجة إلى API للردود النصية."
+                                }
+                                is ModelLoadResult.Failed -> {
+                                    localModelStatus = "تعذر تحميل النموذج: ${result.reason}"
+                                }
+                            }
+                            localModelBusy = false
+                        }
+                    }
+                },
+                onDelete = { model ->
+                    localModelBusy = true
+                    executor.execute {
+                        if (localModelPath == model.file.absolutePath) localProvider.unload()
+                        val deleted = modelStore.delete(model)
+                        val refreshed = modelStore.listModels()
+                        android.os.Handler(context.mainLooper).post {
+                            localModels.clear()
+                            localModels.addAll(refreshed)
+                            if (localModelPath == model.file.absolutePath) {
+                                localModelPath = ""
+                                localMode = false
+                            }
+                            localModelStatus = if (deleted) "تم حذف ملف النموذج." else "تعذر حذف ملف النموذج."
+                            localModelBusy = false
+                        }
+                    }
+                },
+                onDismiss = { showModelManager = false }
             )
         }
 

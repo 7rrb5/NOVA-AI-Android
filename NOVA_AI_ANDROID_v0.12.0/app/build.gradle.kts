@@ -6,8 +6,13 @@ plugins {
 android {
     namespace = "com.nova.ai"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild {
+            cmake { arguments += listOf("-DANDROID_STL=c++_shared") }
+        }
         applicationId = "com.nova.ai"
         minSdk = 26
         targetSdk = 36
@@ -22,6 +27,13 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     packaging {
