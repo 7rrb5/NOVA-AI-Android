@@ -1,27 +1,30 @@
 # NOVA AI Android — v0.12.0
 
-هذا المستودع يحتوي حاليًا على إعداد بناء APK عبر GitHub Actions. ملف المصدر الكامل لم يُرفع إلى GitHub بعد؛ يجب وضع الأرشيف التالي في جذر المستودع بالاسم نفسه:
+تم رفع أرشيف المصدر الكامل إلى جذر المستودع باسم `NOVA_AI_ANDROID_v0.12.0.zip`.
 
-`NOVA_AI_ANDROID_v0.12.0.zip`
+بعد تشغيل GitHub Actions، يُستخرج المصدر داخل المجلد:
 
-بعد رفعه، يبدأ Workflow تلقائيًا. كما يمكن تشغيله يدويًا من تبويب **Actions** بعد رفع الأرشيف.
+`NOVA_AI_ANDROID_v0.12.0/`
 
-## بناء APK
+## البناء والاختبارات
 
-1. افتح **Add file → Upload files** في جذر المستودع.
-2. ارفع `NOVA_AI_ANDROID_v0.12.0.zip` دون تغيير الاسم.
-3. انتقل إلى **Actions → Build NOVA AI Android APK**.
-4. بعد اكتمال البناء بنجاح، نزّل Artifact باسم `nova-ai-debug-apk`.
-5. فك ضغط Artifact وخذ الملف `app-debug.apk`.
+يعمل Workflow باسم **Build NOVA AI Android APK**. يقوم بفحص الأرشيف، واستخراج المصدر، وإضافة شجرة المصدر إلى GitHub، وتشغيل اختبارات Python، ثم بناء APK تجريبي.
 
-عند التشغيل، يقوم الـ Workflow بفحص ZIP، واستخراج مصدر التطبيق، وإضافة مجلد المصدر إلى المستودع، وتشغيل 72 اختبارًا لخادم Python، ثم محاولة بناء APK باستخدام JDK 17 وGradle 9.4.1 وAndroid SDK 37.
+- اختبارات الخادم محليًا: 72/72 ناجحة.
+- فحص ZIP: ناجح.
+- بناء Android: راجع حالة آخر تشغيل في تبويب Actions؛ لا تعتبر APK جاهزًا قبل ظهور نجاح خطوة **Build debug APK** ووجود Artifact باسم `nova-ai-debug-apk`.
 
-## حالة التحقق من الحزمة
+## تنزيل APK
 
-- سلامة الأرشيف: ناجحة.
-- اختبارات Python محليًا: 72/72 ناجحة.
-- بناء Android APK: لم يُنفذ بعد؛ النتيجة النهائية تعتمد على GitHub Actions.
-- لا ترفع ملفات `.env` أو مفاتيح API أو مفاتيح التشفير إلى GitHub. استخدم `backend/.env.example` كقالب فقط.
+بعد نجاح Workflow:
+1. افتح **Actions**.
+2. اختر آخر تشغيل ناجح من **Build NOVA AI Android APK**.
+3. من قسم **Artifacts** نزّل `nova-ai-debug-apk`.
+4. استخرج `app-debug.apk`.
+
+## الأمان
+
+لا ترفع ملفات `.env` أو مفاتيح API أو مفاتيح تشفير حقيقية إلى المستودع. استخدم `backend/.env.example` كقالب فقط.
 
 ## التقنيات
 
