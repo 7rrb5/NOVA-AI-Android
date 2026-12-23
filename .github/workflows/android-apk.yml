@@ -1,0 +1,84 @@
+name: Build NOVA AI Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "NOVA_AI_ANDROID_v0.12.0.zip"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify and extract source archive
+        shell: bash
+        run: |
+          test -f NOVA_AI_ANDROID_v0.12.0.zip
+          unzip -tq NOVA_AI_ANDROID_v0.12.0.zip
+          unzip -q NOVA_AI_ANDROID_v0.12.0.zip -d .
+          test -d NOVA_AI_ANDROID_v0.12.0/app
+          test -d NOVA_AI_ANDROID_v0.12.0/backend
+
+      - name: Commit extracted source tree
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add NOVA_AI_ANDROID_v0.12.0
+          if ! git diff --cached --quiet; then
+            git commit -m "Add NOVA AI Android v0.12.0 source tree"
+            git push
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend requirements
+        working-directory: NOVA_AI_ANDROID_v0.12.0/backend
+        run: python -m pip install -r requirements.txt
+
+      - name: Run backend tests
+        working-directory: NOVA_AI_ANDROID_v0.12.0/backend
+        run: |
+          python -m compileall -q nova tests
+          PYTHONPATH=. python -m unittest discover -s tests -v
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.4.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Build debug APK
+        run: gradle -p NOVA_AI_ANDROID_v0.12.0 assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-ai-debug-apk
+          path: NOVA_AI_ANDROID_v0.12.0/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
